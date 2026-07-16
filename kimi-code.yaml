@@ -1,0 +1,27 @@
+# Run DeepSWE with the kimi-code agent (@moonshot-ai/kimi-code).
+#
+# Usage (from the repo root, so `pier_agents` is importable):
+#
+#   PYTHONPATH=. pier run -c kimi-code.yaml --env-file /path/to/.env
+#
+# The endpoint API key is injected at run time via `--env-file` and is NOT
+# stored in this file. The .env is expected to define:
+#   BASE_URL=...   API_KEY=...   MODEL=...   (MODEL optional; model_name below wins)
+#
+# This config runs the full 113-task corpus. To smoke-test a single task first,
+# see pier_agents/README.md (use the pure-CLI form with `-l 1 --sample-seed 0`).
+
+datasets:
+  - path: tasks
+
+environment:
+  type: docker
+
+agents:
+  - import_path: pier_agents.kimi_code:KimiCode
+    model_name: moonshotai/Kimi-K2.7-Code
+    kwargs:
+      version: "0.23.5"
+    env:
+      BASE_URL: https://kimi-testing.svc.inferact.dev/v1
+      # API_KEY is injected via `--env-file`; do NOT commit it here.
