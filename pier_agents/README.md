@@ -20,6 +20,35 @@ each task, and lets Pier grade the resulting commit.
 
 ---
 
+## `kimi_cli.py` — `kimi-cli` (`MoonshotAI/kimi-cli`, the Python CLI)
+
+Same shape as `kimi_code.py`, but for the **Python** kimi-cli (version
+`1.39.0` by default). Use it with `--agent-import-path
+pier_agents.kimi_cli:KimiCli` (see `kimi-cli.yaml` at the repo root).
+
+| Concern | How the adapter handles it |
+|---|---|
+| Install | `uv tool install kimi-cli==<version>` — uv fetches a managed Python ≥ 3.12 (kimi-cli's `requires-python`), so the task image needs no Python. Inlined at **build** time. |
+| Headless run | `kimi --print -p <instruction> -m kimi --output-format stream-json`. Print mode is non-interactive and implies `--yolo` (auto-approve). |
+| Credentials | kimi-cli reads them from `~/.kimi/config.toml`, **not** shell env. The adapter writes that file at run time (provider type `openai_legacy`, `max_context_size = 262144`) from `BASE_URL`/`API_KEY` in the environment. |
+| Network (air-gapped tasks) | `network_allowlist()` opens **only** the endpoint host derived from `BASE_URL`. |
+| Grading | Same as above: safety `git add -A && git commit`, graded via `git diff <base> HEAD`. |
+
+Smoke-test:
+
+```bash
+PYTHONPATH=. pier run \
+  -p tasks \
+  --agent-import-path pier_agents.kimi_cli:KimiCli \
+  --model 'moonshotai/Kimi-K2.7-Code' \
+  --ak version=1.39.0 \
+  --env-file /path/to/.env \
+  --job-name smoke-kimi-cli \
+  -l 1 --sample-seed 0
+```
+
+---
+
 ## Prerequisites
 
 1. **`datacurve-pier >= 0.3.0`**
@@ -101,7 +130,7 @@ the adapter's `network_allowlist()`.
 
 ```
 jobs/<job-name>/<task>__<id>/
-  ├─ agent/kimi.jsonl        # raw kimi-code stream-json output
+  ├─ agent/kimi.jsonl        # raw kimi stream-json output (either adapter)
   ├─ artifacts/model.patch   # the graded diff (git diff <base> HEAD)
   ├─ verifier/reward.json     # binary reward + pass fractions
   └─ trial.log                # per-trial log (build + run + verify)
@@ -113,22 +142,24 @@ Browse trajectories in a UI with `pier view -o jobs`.
 
 ## Known risks to confirm on the first successful run
 
-1. **Headless autonomy.** `kimi -p` runs in "auto" permission mode with static
-   deny rules. Confirm it actually edits files and runs shell commands
-   unattended on a real task; if deny rules are too tight, relax them in the
-   generated `config.toml` (see `_write_config_command` in `kimi_code.py`).
+1. **Headless autonomy.** kimi-code's `kimi -p` runs in "auto" permission mode
+   with static deny rules; kimi-cli's `--print` implies `--yolo`
+   (auto-approve). Confirm the agent actually edits files and runs shell
+   commands unattended on a real task; for kimi-code, if deny rules are too
+   tight, relax them in the generated `config.toml` (see
+   `_write_config_command` in `kimi_code.py`).
 2. **Endpoint reachability.** `BASE_URL`'s host must be routable from inside the
    sandbox and permitted by the allowlist. For an internal-only host, verify the
    sandbox network can reach it.
 
 ## MVP scope / follow-ups
 
-- Raw `stream-json` is captured to `kimi.jsonl`; it is **not yet** parsed into
-  Pier's ATIF trajectory or token metrics (`populate_context_post_run` is a
-  no-op). Grading is unaffected. Parsing is a planned follow-up — note the
-  endpoint is a reasoning model (responses carry `reasoning_content`).
-- `kimi-cli` (the separate Python CLI, `MoonshotAI/kimi-cli`) would need its own
-  adapter and is **not** included — it has no confirmed non-interactive mode.
+- Both adapters capture raw `stream-json` to `kimi.jsonl`; it is **not yet**
+  parsed into Pier's ATIF trajectory or token metrics
+  (`populate_context_post_run` is a no-op). Grading is unaffected. Parsing is a
+  planned follow-up — note the endpoint is a reasoning model (responses carry
+  `reasoning_content`, which kimi-cli's `openai_legacy` provider round-trips
+  by default).
 
 ## What the ARM64 dry run already confirmed
 
